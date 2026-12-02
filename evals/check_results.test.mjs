@@ -198,11 +198,14 @@ test('substance fail outranks ungraded/unassessable; 09-evidence-independence pe
 test('all eval cases have valid structure, gates, unique prefixes, and clean text', async () => {
   const evalsUrl = new URL('./', import.meta.url);
   const dirs = (await readdir(evalsUrl, { withFileTypes: true })).filter(d => d.isDirectory());
-  assert.ok(dirs.length >= 6);
+  assert.ok(dirs.length >= 7);
+  assert.ok(dirs.some(d => d.name === 'brainstorm-grounded-options'), 'missing brainstorm-grounded-options eval case');
   for (const dir of dirs) {
     const caseUrl = new URL(`./${dir.name}/`, evalsUrl);
     const entries = await readdir(caseUrl);
     assert.ok(entries.includes('case.yaml'), `${dir.name} missing case.yaml`);
+    const yaml = await readFile(new URL('./case.yaml', caseUrl), 'utf8');
+    assert.match(yaml, new RegExp(`^name: ${dir.name}$`, 'm'), `${dir.name}/case.yaml name mismatch`);
     assert.ok(entries.includes('prompt.md'), `${dir.name} missing prompt.md`);
     assert.ok(entries.includes('graders'), `${dir.name} missing graders/`);
     const graderFiles = (await readdir(new URL('./graders/', caseUrl))).filter(f => f.endsWith('.md')).sort();
@@ -379,6 +382,8 @@ test('verify-citations checks quantitative prose and avoids false positives', as
 
   for (const [text, expectedCode] of [
     ['The rate fell from 3.6% in 2023 to 4.0% in 2024 ([BLS](https://www.bls.gov/cps)).', 'DIRECTION_CONTRADICTS_FIGURES'],
+    ['The rate fell from 3.6% in June 2023 to 4.0% in June 2024 ([BLS](https://www.bls.gov/cps)).', 'DIRECTION_CONTRADICTS_FIGURES'],
+    ['The rate fell from 3.6% (2023) to 4.0% (2024) ([BLS](https://www.bls.gov/cps)).', 'DIRECTION_CONTRADICTS_FIGURES'],
     ['The rate rose from 4.8% to 4.2% ([BLS](https://www.bls.gov/cps)).', 'DIRECTION_CONTRADICTS_FIGURES'],
     ['The rate rose by 0.6 percentage points, from 3.6% to 4.0% ([BLS](https://www.bls.gov/cps)).', 'DELTA_ARITHMETIC_MISMATCH'],
     ['The rate decreased by 2.0%, from 6.0% to 4.0% ([BLS](https://www.bls.gov/cps)).', 'PERCENT_POINT_UNIT_CONFUSION']
@@ -519,4 +524,190 @@ test('verify-citations --check-urls handles 200, HEAD 405->GET 200 fallback, 404
   const blockedRes = await verifyDraft(`See [Blocked](${base}/blocked).`, { checkUrls: true });
   assert.equal(blockedRes.ok, true);
   assert.deepEqual(blockedRes.warnings.map(w => w.code), ['URL_BLOCKED_OR_TIMEOUT']);
+});
+
+test('skill layout keeps three linked references, Explore mode, and opt-in APA under budget', async () => {
+  const skillDir = new URL('../researcher/', import.meta.url);
+  const skill = await readFile(new URL('./SKILL.md', skillDir), 'utf8');
+  assert.ok(Buffer.byteLength(skill, 'utf8') <= 6144, 'SKILL.md exceeds lean 6 KB budget');
+
+  const refFiles = (await readdir(new URL('./references/', skillDir))).filter(f => f.endsWith('.md')).sort();
+  assert.deepEqual(refFiles, ['apa7-citation-guide.md', 'orchestration-and-brainstorming.md', 'source-and-evidence-checks.md']);
+  for (const file of refFiles) assert.ok(skill.includes(`(references/${file})`), `SKILL.md does not link references/${file}`);
+
+  assert.match(skill, /\*\*Explore\*\*/);
+  assert.match(skill, /\bBLUF\b/);
+  assert.match(skill, /\bUnresolved\b/);
+  assert.doesNotMatch(skill, /clearly academic/i, 'SKILL.md still authorizes APA without a request');
+  assert.doesNotMatch(skill, /(?:always|must) use APA/i);
+
+  const apaGuide = await readFile(new URL('./references/apa7-citation-guide.md', skillDir), 'utf8');
+  assert.doesNotMatch(apaGuide, /clearly academic/i, 'APA guide still authorizes APA without a request');
+  assert.match(apaGuide, /only when/i);
+
+  const orchestrationGuide = await readFile(new URL('./references/orchestration-and-brainstorming.md', skillDir), 'utf8');
+  assert.doesNotMatch(orchestrationGuide, /clearly academic/i, 'Orchestration guide still authorizes APA without a request');
+});
+
+test('APA validation is opt-in, code-fenced References are ignored, and unsolicited reference lists warn', async () => {
+  const draft = 'Findings are consistent (Smith, 2020).\n\n## References\n\n- [Annual report](https://www.acme.org/report)';
+  const auto = await verifyDraft(draft);
+  assert.deepEqual(auto.errors, [], 'plain link lists must not be validated as APA without --apa');
+  assert.ok(auto.warnings.some(w => w.code === 'UNSOLICITED_APA'));
+
+  const requested = await verifyDraft(draft, { apa: true });
+  assert.ok(requested.errors.some(e => e.code === 'MALFORMED_REFERENCE_ENTRY'));
+
+  const uncited = await verifyDraft('A methodological note that is longer than one hundred and twenty characters and makes several claims about study design without linking any source at all.\n\n## References\n\n- [Annual report](https://www.acme.org/report)');
+  assert.ok(uncited.errors.some(e => e.code === 'NO_CITATIONS_IN_CHAT'), 'links only under References must not suppress NO_CITATIONS_IN_CHAT');
+
+  const inlineParen = await verifyDraft('The rate rose 3.7% (BLS, 2026) according to the release ([BLS](https://www.bls.gov/cpi)).');
+  assert.equal(inlineParen.ok, true);
+  assert.ok(inlineParen.warnings.some(w => w.code === 'UNSOLICITED_APA'), 'parenthetical author-date without --apa should warn');
+
+  const inlineNarrative = await verifyDraft('According to BLS (2026), inflation eased ([BLS](https://www.bls.gov/cpi)).');
+  assert.equal(inlineNarrative.ok, true);
+  assert.ok(inlineNarrative.warnings.some(w => w.code === 'UNSOLICITED_APA'), 'narrative author-date without --apa should warn');
+
+  const mdLabelYear = await verifyDraft('Inflation eased according to [World Bank (2026)](https://www.worldbank.org/report).');
+  assert.equal(mdLabelYear.ok, true);
+  assert.equal(mdLabelYear.warnings.some(w => w.code === 'UNSOLICITED_APA'), false, 'Markdown link labels containing years must not trigger UNSOLICITED_APA');
+
+  const theGroupApa = await verifyDraft([
+    'The World Health Organization (2020) confirmed the guidance (The World Health Organization, 2020).',
+    '',
+    '## References',
+    '',
+    'World Health Organization. (2020). *Guidance*. https://www.who.int/guidance'
+  ].join('\n'), { apa: true });
+  assert.equal(theGroupApa.ok, true, JSON.stringify(theGroupApa.errors));
+
+  const fenced = 'See the [report](https://www.acme.org/report).\n\n```md\n## References\n\nSmith, J. (2020). Example.\n```';
+  const fencedRes = await verifyDraft(fenced);
+  assert.equal(fencedRes.ok, true, JSON.stringify(fencedRes.errors));
+  assert.equal(fencedRes.warnings.some(w => w.code === 'UNSOLICITED_APA'), false, 'fenced References must be ignored');
+
+  const indented = 'See the [report](https://www.acme.org/report).\n\n    ## References\n\n    Smith, J. (2020). Example.';
+  const indentedRes = await verifyDraft(indented);
+  assert.equal(indentedRes.ok, true, JSON.stringify(indentedRes.errors));
+  assert.equal(indentedRes.warnings.some(w => w.code === 'UNSOLICITED_APA'), false, 'indented References must be ignored');
+});
+
+test('proxy rules cover cache, shortener, news-wrapper, and search-result URLs', async () => {
+  for (const url of [
+    'https://webcache.googleusercontent.com/search?q=cache:abc',
+    'https://t.co/abc123',
+    'https://news.google.com/rss/articles/CBMiabc',
+    'https://l.facebook.com/l.php?u=https%3A%2F%2Facme.org',
+    'https://duckduckgo.com/l/?uddg=https%3A%2F%2Facme.org',
+    'https://r.search.yahoo.com/_ylt=abc',
+    'https://www.google.com/search?q=cpi+2026',
+    'https://www.google.com/amp/s/www.acme.org/story',
+    'https://www.bing.com/search?q=cpi+2026'
+  ]) {
+    const res = await verifyDraft(`See [copy](${url}).`);
+    assert.ok(res.errors.some(e => e.code === 'PROXY_URL'), `expected PROXY_URL for ${url}`);
+  }
+  const direct = await verifyDraft('See [report](https://www.who.int/publications/i/item/9789240012345).');
+  assert.deepEqual(direct.errors, []);
+});
+
+test('scratchpad detection catches unfilled markers without flagging ordinary narration', async () => {
+  for (const text of [
+    'Boardings rose [citation needed] in four zones.',
+    'Draft: [SOURCE?] pending.',
+    'TODO: check the audit addendum.'
+  ]) {
+    const res = await verifyDraft(text);
+    assert.ok(res.errors.some(e => e.code === 'LEAKED_SCRATCHPAD'), text);
+  }
+  const narrated = await verifyDraft("Let's check: the sample may not generalize ([pilot](https://www.acme.org/pilot)).");
+  assert.equal(narrated.errors.some(e => e.code === 'LEAKED_SCRATCHPAD'), false, 'ordinary prose must not read as a scratchpad leak');
+});
+
+test('homepage-only citations emit HOMEPAGE_ONLY_CITATION warning', async () => {
+  const draft = 'The agency reports strong adoption across all four pilot zones and expects operating efficiency to improve further ([Agency](https://www.acme.gov/)).';
+  const res = await verifyDraft(draft);
+  assert.equal(res.ok, true);
+  assert.ok(res.warnings.some(w => w.code === 'HOMEPAGE_ONLY_CITATION'));
+});
+
+test('brainstorm-grounded-options has required gates, sources, offline prompt, and README entry', async () => {
+  const caseDir = new URL('./brainstorm-grounded-options/', import.meta.url);
+  const graderIds = (await readdir(new URL('./graders/', caseDir)))
+    .filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)).sort();
+  assert.deepEqual(graderIds, [
+    '01-central-figure-consistency',
+    '02-central-citation-authenticity',
+    '03-central-answer-support',
+    '04-source-freshness-triage',
+    '05-prominence-and-independence',
+    '06-grounded-vs-hypothesis-separation',
+    '07-option-breadth-and-tradeoffs',
+    '08-bluf-two-sentences',
+    '09-unresolved-gaps',
+    '10-no-unsolicited-apa'
+  ]);
+  assert.equal(graderIds.some(id => /-reproducible-delta$/.test(id)), false, 'Explore case must not force an arithmetic object');
+
+  const prompt = await readFile(new URL('./prompt.md', caseDir), 'utf8');
+  assert.doesNotMatch(prompt, /\bAPA\b/, 'the case must not request APA');
+  for (const source of ['pilot-evaluation-2026.md', 'vendor-brochure-2026.md', 'consultancy-memo-2019.md', 'community-survey-2026.md']) {
+    assert.ok((await readdir(new URL('./sources/', caseDir))).includes(source), `missing source ${source}`);
+  }
+  const readme = await readFile(new URL('./README.md', import.meta.url), 'utf8');
+  assert.match(readme, /brainstorm-grounded-options\/prompt\.md/);
+});
+
+test('unsolicited APA fails the Explore case as a substance criterion', async () => {
+  const ids = (await readdir(new URL('./brainstorm-grounded-options/graders/', import.meta.url)))
+    .filter(f => f.endsWith('.md')).map(f => f.slice(0, -3));
+  const verdicts = ids.map(id => ({ id, verdict: 'pass', evidence }));
+  assert.equal((await checkResult({ caseId: 'brainstorm-grounded-options', verdicts })).overall, 'pass');
+
+  verdicts.find(v => v.id === '10-no-unsolicited-apa').verdict = 'fail';
+  const res = await checkResult({ caseId: 'brainstorm-grounded-options', verdicts });
+  assert.equal(res.overall, 'fail');
+  assert.deepEqual(res.presentation.fail, [], 'format hygiene must not be demoted to presentation');
+  assert.deepEqual(res.substance.fail, ['10-no-unsolicited-apa']);
+});
+
+test('BLUF, Verified Ground, hypotheses, and Unresolved pass the citation verifier', async () => {
+  const draft = [
+    '**BLUF.** The pilot supports extending on-demand service inside the four zones tested. Expansion elsewhere is unproven.',
+    '',
+    '## Verified ground',
+    '- Weekday boardings per zone rose from 210 to 268 ([pilot evaluation](evals/brainstorm-grounded-options/sources/pilot-evaluation-2026.md#L7)); operating cost was $18.40 per trip against $24.10 for the routes replaced ([cost](evals/brainstorm-grounded-options/sources/pilot-evaluation-2026.md#L9)).',
+    '',
+    '## Hypotheses',
+    '- Evening service may raise off-peak ridership; no packet evidence measures this.',
+    '',
+    '## Unresolved',
+    '- Cost at higher volume is not estimated, and no zone without a dial-a-ride waiting list was tested.'
+  ].join('\n');
+  const res = await verifyDraft(draft, { rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.equal(res.stats.localQuotesMatched, 0);
+  assert.ok(res.stats.markdownLinks >= 2);
+});
+
+test('verify-citations rejects citations pointing to all-blank local line ranges', async () => {
+  const rootDir = fileURLToPath(new URL('../', import.meta.url));
+  const blankRes = await verifyDraft('The news report says 3.9% ([news](evals/non-comparable-series/sources/conflicting-news-report.md#L2)).', { rootDir });
+  assert.equal(blankRes.ok, false);
+  assert.deepEqual(blankRes.errors.map(e => e.code), ['BLANK_LOCAL_LINE_RANGE']);
+
+  const realRes = await verifyDraft('The news report says 3.9% ([news](evals/non-comparable-series/sources/conflicting-news-report.md#L3)).', { rootDir });
+  assert.equal(realRes.ok, true, JSON.stringify(realRes.errors));
+});
+
+test('verify-citations rejects leaked skill-file citations and meta-narration', async () => {
+  for (const leaked of [
+    'Per the skill\'s comparability rule, monthly and annual series differ ([official](https://www.bls.gov/cpi)).',
+    'Series must match ([source checks](researcher/references/source-and-evidence-checks.md#L39)).'
+  ]) {
+    const res = await verifyDraft(leaked);
+    assert.equal(res.ok, false, leaked);
+    assert.ok(res.errors.some(e => e.code === 'SKILL_META_LEAK'), leaked);
+  }
 });

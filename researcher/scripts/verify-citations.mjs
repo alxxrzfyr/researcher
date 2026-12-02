@@ -6,16 +6,26 @@ const PROXY_PATTERNS = [
   /vertexaisearch\.cloud\.google\.com\/grounding-api-redirect\b/i,
   /https?:\/\/(?:www\.)?google\.com\/url\?/i,
   /https?:\/\/(?:www\.)?bing\.com\/ck\/a\b/i,
-  /https?:\/\/r\.jina\.ai\//i
+  /https?:\/\/r\.jina\.ai\//i,
+  /https?:\/\/webcache\.googleusercontent\.com\//i,
+  /https?:\/\/news\.google\.com\/(?:rss\/)?articles\//i,
+  /https?:\/\/t\.co\//i,
+  /https?:\/\/(?:lm?|www)\.facebook\.com\/l\.php/i,
+  /https?:\/\/duckduckgo\.com\/l\//i,
+  /https?:\/\/r\.search\.yahoo\.com\//i,
+  /https?:\/\/(?:www\.)?google\.[a-z.]{2,}\/search\?/i,
+  /https?:\/\/(?:www\.)?google\.[a-z.]{2,}\/amp\//i,
+  /https?:\/\/(?:www\.)?bing\.com\/search\?/i
 ];
 
 const SCRATCHPAD_PATTERNS = [
   /—\s*wait:\s*verify\b/i,
   /\bwait:\s*verify\b/i,
-  /\bLet's check:/i,
   /\[TBD\]/i,
   /\[INSERT\b/i,
-  /\bTODO:/
+  /\bTODO:/,
+  /\[(?:citation needed|source needed|needs? citation|add source|verify)\]/i,
+  /\[\s*(?:source|cite|verify)\s*\?\]/i
 ];
 
 const PLACEHOLDER_URL_PATTERNS = [
@@ -23,11 +33,16 @@ const PLACEHOLDER_URL_PATTERNS = [
   /doi\.org\/10\.(?:xxxx|1234)\b/i
 ];
 
+const SKILL_META_LEAK_PATTERNS = [
+  /\bresearcher\/(?:SKILL\.md|references\/(?:source-and-evidence-checks|orchestration-and-brainstorming|apa7-citation-guide)\.md)\b/i,
+  /\b(?:per|under)\s+the\s+skill['’]s\b/i
+];
+
 const YEAR_RE = '(?:(?:19|20)\\d{2}[a-z]?|n\\.d\\.)';
 const MAX_LOCAL_FILE_BYTES = 1_048_576;
 const USAGE = 'Usage: node verify-citations.mjs [filePath] [--apa] [--root <dir>] [--require-local-quote] [--check-urls]\n';
 
-function proseWithoutCode(text) {
+function maskCodeBlockLines(text) {
   const lines = [];
   const listIndents = [0];
   let fence = '';
@@ -47,6 +62,7 @@ function proseWithoutCode(text) {
     const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(content);
     if (fence) {
       if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = '';
+      lines.push('');
     } else if (marker) {
       fence = marker[1];
       inParagraph = false;
@@ -54,9 +70,15 @@ function proseWithoutCode(text) {
     } else if (inParagraph || !/^ {4}/.test(content)) {
       lines.push(line);
       inParagraph = Boolean(content.trim()) && !/^ {0,3}#{1,6}(?:\s|$)/.test(content);
+    } else {
+      lines.push('');
     }
   }
-  return lines.join('\n').replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
+  return lines;
+}
+
+function proseWithoutCode(text) {
+  return maskCodeBlockLines(text).join('\n').replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
 }
 
 function extractMarkdownLinks(prose) {
@@ -238,7 +260,7 @@ function checkQuantitativeClaims(prose, addErr) {
   const plain = stripMarkdownLinksToLabels(prose);
   const sentences = plain.split(/(?<=[.!?])\s+|\n+/);
   const skipSentenceRe = /\b(?:not|never|no|neither|nor|whether|if|unless|claimed|claims|alleged|alleges|falsely|incorrectly|mistakenly|wrongly|erroneously|seem|seems|seemed|appear|appears|appeared|versus|vs\.?|while|whereas|although|though|however|but)\b|n['’]t\b|;/i;
-  const fromToRe = /\bfrom\s+(\d+(?:\.\d+)?)%\s+(?:(?:in|during|for|at|as of)\s+[A-Za-z0-9–\-]+\s*,?\s*)?to\s+(\d+(?:\.\d+)?)%/gi;
+  const fromToRe = /\bfrom\s+(\d+(?:\.\d+)?)%\s+(?:(?:(?:in|during|for|at|as of)\s+[A-Za-z0-9()–\-]+(?:\s+[A-Za-z0-9()–\-]+){0,2}|\((?:19|20)\d{2}\))\s*,?\s*)?to\s+(\d+(?:\.\d+)?)%/gi;
   const upRe = /\b(?:rose|risen|rising|increased|increasing|climbed|grew|jumped|surged|up|increase|gain|rise|growth)\b/i;
   const downRe = /\b(?:fell|fallen|falling|decreased|decreasing|dropped|declined|declining|slipped|plunged|down|decrease|drop|decline|fall|reduction)\b/i;
   const ppRe = /\b(\d+(?:\.\d+)?)\s*(?:percentage[\s-]+points?\b|pp\b)/gi;
@@ -285,6 +307,7 @@ function checkQuantitativeClaims(prose, addErr) {
 function normalizeAuthorKey(raw) {
   let s = raw
     .replace(/^(?:see\s+also|see|e\.g\.,|for\s+example,)\s+/i, '')
+    .replace(/^the\s+/i, '')
     .replace(/\s+et\s+al\.?/i, '')
     .replace(/\s+(?:and|&)\s+.+$/i, '')
     .replace(/\[[^\]]+\]/g, '')
@@ -296,7 +319,8 @@ function normalizeAuthorKey(raw) {
 
 function splitReferencesSection(text) {
   const lines = text.split(/\r?\n/);
-  const headingIdx = lines.findIndex(l => /^(?:#{1,4}\s+References\b|\*\*References\*\*)/i.test(l.trim()));
+  const unmasked = maskCodeBlockLines(text);
+  const headingIdx = unmasked.findIndex(l => /^(?:#{1,4}\s+References\b|\*\*References\*\*)/i.test(l.trim()));
   if (headingIdx === -1) return { body: text, refLines: [], hasRefSection: false };
   const body = lines.slice(0, headingIdx).join('\n');
   const refLines = [];
@@ -304,7 +328,7 @@ function splitReferencesSection(text) {
   for (let i = headingIdx + 1; i < lines.length; i++) {
     const raw = lines[i];
     const trimmed = raw.trim();
-    if (/^(?:#{1,4}\s+|---\s*$)/.test(trimmed)) break;
+    if (/^(?:#{1,4}\s+|---\s*$)/.test(trimmed) || /^ {0,3}(?:`{3,}|~{3,})/.test(raw)) break;
     if (trimmed.length === 0) continue;
     const isIndentedContinuation = /^\s{2,}\S/.test(raw) && refLines.length > 0 && !/^(?:[-*]|\d+[.)])\s+/.test(trimmed) && !entryStartRe.test(trimmed);
     if (isIndentedContinuation) {
@@ -359,8 +383,10 @@ function parseReferenceEntries(refLines) {
     } else {
       isGroup = true;
       const groupName = cleanAuthor.replace(/\.+$/, '').trim();
+      const groupNoArticle = groupName.replace(/^the\s+/i, '').trim();
       keys.add(groupName.toLowerCase());
-      const initials = groupName
+      if (groupNoArticle) keys.add(groupNoArticle.toLowerCase());
+      const initials = groupNoArticle
         .split(/[\s\-]+/)
         .filter(w => /^[A-Z]/.test(w))
         .map(w => w[0].toLowerCase())
@@ -386,13 +412,14 @@ function extractInTextCitations(body, groupKeys) {
       const cm = segment.match(new RegExp(`^((?:(?:see\\s+also|see|e\\.g\\.,|for\\s+example,)\\s+)?(?:(?:van|von|de|del|della|der|den|la|le|les|du|des|da|dos|das)\\s+)*[\\p{Lu}][\\p{L}0-9.'’\\-\\s&,\\[\\]]+?),\\s*(${YEAR_RE})(?:,\\s*[^)]+)?$`, 'u'));
       if (!cm) continue;
       const rawAuthor = cm[1].trim();
-      if (/^(?:e\.g\.|i\.e\.|see|vs\.|about|approx\.|from|since|through|during|in|on|as\s+of|up|down|mean|median|range|table|figure)$/i.test(rawAuthor)) continue;
+      if (/^(?:e\.g\.|i\.e\.|see|vs\.|about|approx\.|from|since|through|during|in|on|as\s+of|up|down|mean|median|range|table|figure|january|february|march|april|may|june|july|august|september|october|november|december|q[1-4])$/i.test(rawAuthor)) continue;
       const cleanAuthor = rawAuthor.replace(/^(?:see\s+also|see|e\.g\.,|for\s+example,)\s+/i, '').replace(/\[[^\]]+\]/g, '').replace(/[.,]+$/g, '').trim();
-      const keys = new Set([cleanAuthor.toLowerCase(), normalizeAuthorKey(rawAuthor)]);
+      const strippedArticle = cleanAuthor.replace(/^the\s+/i, '').trim();
+      const keys = new Set([cleanAuthor.toLowerCase(), strippedArticle.toLowerCase(), normalizeAuthorKey(rawAuthor)]);
       const abbr = rawAuthor.match(/\[([A-Z0-9]{2,})\]/);
       if (abbr) keys.add(abbr[1].toLowerCase());
       const hasEtAl = /\bet\s+al\.?/i.test(rawAuthor);
-      const isKnownGroup = groupKeys.has(cleanAuthor.toLowerCase());
+      const isKnownGroup = groupKeys.has(cleanAuthor.toLowerCase()) || groupKeys.has(strippedArticle.toLowerCase());
       const twoMatch = !hasEtAl && !isKnownGroup ? /^([\p{L}'’\-]+)\s+(?:&|and)\s+([\p{L}'’\-]+)$/u.exec(cleanAuthor) : null;
       const parentheticalAnd = !hasEtAl && !isKnownGroup && /\s+and\s+/i.test(cleanAuthor);
       found.push({
@@ -410,9 +437,10 @@ function extractInTextCitations(body, groupKeys) {
     const rawAuthor = m[1].trim();
     if (/^(?:In|From|Since|As|By|For|Until|Through|Between|After|Before|During|January|February|March|April|May|June|July|August|September|October|November|December|Table|Figure|Section|Chapter|Box|Step)$/i.test(rawAuthor)) continue;
     const cleanAuthor = rawAuthor.replace(/\[[^\]]+\]/g, '').replace(/[.,]+$/g, '').trim();
-    const keys = new Set([cleanAuthor.toLowerCase(), normalizeAuthorKey(rawAuthor)]);
+    const strippedArticle = cleanAuthor.replace(/^the\s+/i, '').trim();
+    const keys = new Set([cleanAuthor.toLowerCase(), strippedArticle.toLowerCase(), normalizeAuthorKey(rawAuthor)]);
     const hasEtAl = /\bet\s+al\.?/i.test(rawAuthor);
-    const isKnownGroup = groupKeys.has(cleanAuthor.toLowerCase());
+    const isKnownGroup = groupKeys.has(cleanAuthor.toLowerCase()) || groupKeys.has(strippedArticle.toLowerCase());
     const twoMatch = !hasEtAl && !isKnownGroup ? /^([\p{L}'’\-]+)\s+(?:&|and)\s+([\p{L}'’\-]+)$/u.exec(cleanAuthor) : null;
     found.push({
       raw: `${rawAuthor} (${m[2]})`,
@@ -476,16 +504,21 @@ async function checkLocalTarget(rootDir, filePath, range, quote, target) {
       const file = await open(realSource, 'r');
       const selected = [];
       let lineNumber = 0;
+      let hasNonBlank = false;
       try {
         for await (const line of file.readLines()) {
           lineNumber++;
-          if (quote !== undefined && lineNumber >= start) selected.push(line);
+          if (lineNumber >= start) {
+            if (line.trim()) hasNonBlank = true;
+            if (quote !== undefined) selected.push(line);
+          }
           if (lineNumber === end) break;
         }
       } finally {
         await file.close();
       }
       if (lineNumber < end) return { issue: invalidRange };
+      if (!hasNonBlank) return { issue: { code: 'BLANK_LOCAL_LINE_RANGE', message: `Cited local line range is completely blank: ${target}` } };
       if (quote !== undefined) {
         const wanted = quote.replace(/\s+/gu, ' ').trim();
         const passage = selected.join(' ').replace(/\s+/gu, ' ');
@@ -528,14 +561,29 @@ export async function verifyDraft(text, options = {}) {
   const addWarn = (code, message) => warnings.push({ code, message });
 
   const { body, refLines, hasRefSection } = splitReferencesSection(text);
-  const isApa = apa || hasRefSection;
+  const isApa = apa;
   const prose = proseWithoutCode(text);
+  const bodyProse = proseWithoutCode(body);
+  if (!isApa) {
+    if (hasRefSection) {
+      addWarn('UNSOLICITED_APA', 'A References section is present without --apa; use inline clickable links unless the user explicitly requested APA, or pass --apa to validate it.');
+    } else {
+      const bodyWithoutMdLinks = bodyProse.replace(/\[(?:\\.|[^\[\]\\])*\]\((?:\\.|[^()\n])*\)/g, '');
+      const inlineApa = extractInTextCitations(bodyWithoutMdLinks, new Set());
+      if (inlineApa.length > 0) {
+        addWarn('UNSOLICITED_APA', `Author-date APA citation detected without --apa (${inlineApa[0].raw}); use inline clickable links unless the user explicitly requested APA.`);
+      }
+    }
+  }
 
   for (const re of PROXY_PATTERNS) {
     if (re.test(prose)) addErr('PROXY_URL', `Raw search-proxy or redirect wrapper URL detected (${re.source})`);
   }
   for (const re of SCRATCHPAD_PATTERNS) {
     if (re.test(prose)) addErr('LEAKED_SCRATCHPAD', `Internal draft/scratchpad text leaked into output (${re.source})`);
+  }
+  for (const re of SKILL_META_LEAK_PATTERNS) {
+    if (re.test(prose)) addErr('SKILL_META_LEAK', `Skill instructions or internal reference file cited in user-facing output (${re.source})`);
   }
 
   for (const line of prose.split(/\r?\n/)) {
@@ -544,6 +592,7 @@ export async function verifyDraft(text, options = {}) {
   }
 
   const mdLinks = extractMarkdownLinks(prose);
+  const bodyLinks = hasRefSection ? extractMarkdownLinks(bodyProse) : mdLinks;
   const httpSet = new Set();
   const placeholderSeen = new Set();
   let localQuotesMatched = 0;
@@ -595,8 +644,20 @@ export async function verifyDraft(text, options = {}) {
 
   checkQuantitativeClaims(prose, addErr);
 
-  if (!isApa && text.trim().length >= 120 && mdLinks.length === 0) {
+  const bodyBareHomepageCount = bodyLinks.filter(({ target }) => {
+    if (!/^https?:\/\//i.test(target)) return false;
+    try {
+      const u = new URL(target);
+      return (u.pathname === '' || u.pathname === '/') && !u.search;
+    } catch {
+      return false;
+    }
+  }).length;
+
+  if (!isApa && bodyProse.trim().length >= 120 && bodyLinks.length === 0) {
     addErr('NO_CITATIONS_IN_CHAT', 'Ordinary chat answer (>=120 chars) has zero clickable Markdown links');
+  } else if (!isApa && bodyProse.trim().length >= 120 && bodyLinks.length > 0 && bodyBareHomepageCount === bodyLinks.length) {
+    addWarn('HOMEPAGE_ONLY_CITATION', 'Every cited link is a bare homepage; link the specific page supporting the claim');
   }
 
   let apaStats = { inTextCount: 0, referenceCount: 0 };
@@ -685,6 +746,13 @@ export async function verifyDraft(text, options = {}) {
           addErr('DEAD_URL', `Cited URL returned HTTP ${res.status}: ${url}`);
         } else if (res.status >= 400) {
           addWarn('URL_BLOCKED_OR_TIMEOUT', `Cited URL returned HTTP ${res.status}: ${url}`);
+        } else if (res.url) {
+          try {
+            const cleanHost = h => h.replace(/^www\./i, '').toLowerCase();
+            if (cleanHost(new URL(res.url).host) !== cleanHost(new URL(url).host)) {
+              addWarn('REDIRECTED_CITATION', `Cited URL redirected to a different host (${res.url}): ${url}`);
+            }
+          } catch { /* ignore malformed redirect URL */ }
         }
       } catch (err) {
         addWarn('URL_BLOCKED_OR_TIMEOUT', `Could not reach URL (${err.message}): ${url}`);

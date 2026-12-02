@@ -1,22 +1,21 @@
 # APA 7 citation guide
 
-Read when the user requests APA or the deliverable is clearly academic. Follow any more specific institutional instructions and check APA's current guidance for unusual source types. Verify bibliographic details in the work or an authoritative record; never invent missing details.
+Read **only when the user explicitly requests APA** (naming APA, giving an APA sample, or citing a venue/assignment mandating APA—never merely because a topic sounds academic or scholarly). Follow stricter institutional rules when supplied, and verify bibliographic details in the work or an authoritative record; never invent or backfill unseen fields.
 
-## In text
+## In-text citations
 
-Use author and year: (Lee, 2020), Lee (2020), (Lee & Patel, 2020), or (Lee et al., 2020) for three or more authors. Use `&` inside parentheses and `and` in running text (`Lee and Patel (2020)`). For a group, use its name; define an abbreviation only when useful. Use (n.d.) if no date is available. Include a page, paragraph, or other locator for direct quotations; a locator for a paraphrase is optional and helpful for long or complex works. Quote sparingly and accurately.
-
-When AI is used as a search aid, inspect and cite the underlying sources rather than citing the AI as the source of a fact.
-
-For a sustained paraphrase, introduce the source clearly. APA advises against repeating its citation in every sentence when source and topic stay clear; cite again when the topic, source, or paragraph changes. Make clear where the source's ideas end and your own analysis begins. See [APA's in-text citation checklist](https://apastyle.apa.org/instructional-aids/in-text-citation-checklist.pdf).
-
-If an original is unavailable and its claim is learned from another source, identify it as secondary: (Original Author, year, as cited in Consulted Author, year), and list only the work actually consulted. Avoid implying that you inspected the original.
+- Format: `(Lee, 2020)`, `Lee (2020)`, `(Lee & Patel, 2020)`, `Lee and Patel (2020)` (`&` inside parentheses, `and` in running text), or `(Lee et al., 2020)` for 3+ authors. Use `(n.d.)` when undated.
+- Group authors: use full name; abbreviate only if useful. Direct quotes require a locator (page/paragraph); quote sparingly and accurately.
+- Sustained paraphrase: introduce the source once clearly and avoid repeating the citation every sentence while source and topic stay unambiguous; re-cite when topic, source, or paragraph changes ([APA checklist](https://apastyle.apa.org/instructional-aids/in-text-citation-checklist.pdf)).
+- Secondary sources (only when original is unavailable): `(Original Author, year, as cited in Consulted Author, year)`—list only the consulted work in References. Never cite AI search aids as factual sources; inspect and cite the underlying source.
 
 ## References
 
-Include a References list with entries corresponding 1:1 to works cited in the text—verify every in-text citation has a matching reference entry (matching author spelling and year) and remove any uncited entries. Never backfill unseen co-authors, DOIs, or page numbers from memory when a snippet only shows `et al.`—inspect the actual PubMed/publisher record, or omit unverified fields and disclose summary-only access. Alphabetize by author; apply a hanging indent in documents. All authors in References use `Surname, I.` order (never `I. Surname` after the first author). General elements are author, date, title, and source. Use sentence case for article, book, and web page titles, and title case for journal names; for 21 or more authors, list the first 19, `. . .`, and the final author. Use the actual source category and its APA rules; when author and website name are the same, omit the duplicate site name. Give a DOI as a URL when available; do not add a period after a DOI or URL. Use a retrieval date only where appropriate for content designed to change and not archived. Consult [APA reference examples](https://apastyle.apa.org/style-grammar-guidelines/references/examples) for unusual cases.
+- Maintain a **1:1 match** between in-text citations and References (exact author spelling and year; zero orphans or uncited entries). Alphabetize by first author; use a hanging indent in documents.
+- Author order: `Surname, I.` for **every** author (never `I. Surname`); never use `et al.` in References (list up to 20 authors; for 21+, list first 19, `. . .`, and the final author). Never backfill unseen co-authors/DOIs from memory—inspect the publisher/PubMed record or omit unverified fields.
+- Capitalization & links: sentence case for article/book/web titles; title case for journal names. Omit duplicate site names when author equals website. Give DOIs as URLs (`https://doi.org/...`) with **no trailing period** after a DOI or URL. Include a retrieval date only for unarchived, changing pages ([APA reference examples](https://apastyle.apa.org/style-grammar-guidelines/references/examples)).
 
-## Finished example
+## Example
 
 APA Style (n.d.) explains that scholarly citations identify the contributions on which a writer builds. Its guidance covers both paraphrases and quotations.
 

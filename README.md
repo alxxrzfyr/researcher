@@ -81,21 +81,22 @@ Hosted AI deep-research products hide their retrieval and verification behind pr
 
 ## How it works
 
-Researcher routes effort to the question's scope and closes the loop with deterministic verification before you share a draft.
+Researcher runs **The Settling Loop** with **Freshness × Prominence Triage**, routing effort across four modes and closing the loop with two-layer verification (deterministic local checks plus an optional fresh-context semantic audit on high-stakes `Deep` reports).
 
 | Mode | Trigger | Search & scaling | Stop condition |
 | --- | --- | --- | --- |
-| **Lookup** | Single fact, definition, or quick myth-check | 1–2 queries, 1 primary inspection | Stop the instant the governing source settles the fact |
-| **Focused** | Current stat/trend, premise check, conflict, or blocked primary | ~3–6 queries with batched fetches; pivot once on 403/timeout | Stop once latest governing figure and comparable trend endpoints verify |
-| **Deep** | Multi-faceted review, contested evidence, or full report | Broad landscape, then 2–4 disjoint parallel branches with compressed returns | Stop when marginal information gain hits zero or routes exhaust |
+| **Lookup** | Single fact, definition, or quick myth-check | Custodian + `as-of`; 1–2 queries, 1 primary inspection | Stop the instant the governing record settles the fact |
+| **Focused** | Current stat/trend, release, premise check, conflict, or blocked primary | 3–6 queries; pin `as-of` + comparable endpoint; supersession + echo dedupe; 1 pivot | Stop once latest governing figure and comparable endpoints verify |
+| **Explore** | Brainstorm, landscape map, option analysis, or hypothesis stress-test | Recon, then 2–3 orthogonal lenses (4–6 steps each); separate **Grounded** facts from labeled **Hypotheses** | Stop when landscape is cited, 3–5 options + tradeoffs + gaps are named |
+| **Deep** | Multi-faceted review, contested evidence, or full report | Recon, then 3–5 disjoint tracks (2–3 on slower reasoning models), 8–12 steps each; cancel stalled stragglers | Stop when marginal information gain hits zero, budgets spend, or routes exhaust |
 
-Across every mode, the workflow follows five steps:
+Across every mode, the workflow follows five stages (**The Settling Loop**):
 
-1. **Anchor & decompose:** Pin time-sensitive queries to the current date, extract population, comparator, outcome, and timeframe, and check embedded premises.
-2. **Search by information gain:** Start with high-signal official terms, record figures and locators immediately, and pivot vocabulary or access paths rather than repeating failing queries.
-3. **Consolidate & scale:** Keep Lookup and Focused runs in one pass; for Deep runs, track verified claims in a compact ledger across disjoint branches.
-4. **Verify, chain & compute:** Resolve primary-vs-secondary conflicts in favor of the governing record, check series comparability, and recompute percentage-point (`pp`) and relative (`%`) changes from comparable endpoints.
-5. **Draft & verify:** Write clean prose with inline clickable links next to supported claims (or APA 7 when requested), then run `verify-citations.mjs` until it exits with status 0.
+1. **Scope:** Pin time-sensitive queries to today's date, extract population, comparator, outcome, and timeframe, check embedded premises, and clarify only when genuine ambiguity flips the answer.
+2. **Scout:** Run a quick recon pass on unfamiliar topics to map custodians and prominent sources, query exact identifiers first (DOI, release tag, CVE, statute, filing/series ID), and pivot once per blocked route.
+3. **Settle:** Resolve the governing custodian, pin publication date, data period, and version (`as-of`), and sweep forward for revisions, errata, retractions, or newer releases before broadening.
+4. **Stress:** Seek credible counterevidence, deduplicate syndicated echoes and review-trial overlap, check series comparability, and recompute percentage-point (`pp`) and relative (`%`) changes from comparable endpoints.
+5. **State & verify:** Lead multi-part `Explore`/`Deep` answers with a 2-sentence **BLUF**, clean active prose, inline clickable links (APA 7 **strictly only when explicitly requested**), and an explicit **Unresolved** section; then run `verify-citations.mjs` (Layer 1) until exit 0 and spawn a fresh-context semantic audit subagent (Layer 2) on high-stakes `Deep` reports.
 
 <br>
 
@@ -108,9 +109,10 @@ Name the skill in your prompt and specify the scope, timeframe, or citation form
 | Quick lookup | “What is the SI definition of the second? Cite its governing source.” | A brief answer with a clickable link to the official source. |
 | Current statistic | “Find the latest Philippine unemployment rate. Compare it with a compatible rate from five years earlier and show the percentage-point change.” | Dated figures, comparability basis, and the percentage-point calculation. |
 | Evidence comparison | “Start with the two sources under `evals/non-comparable-series/sources/`. Reconcile their claims about the 2023–2024 unemployment change.” | An explanation of which figures are comparable, with links to the supplied evidence. |
+| Grounded brainstorm | “Help me evaluate expanding on-demand shuttles using `evals/brainstorm-grounded-options/sources/`. Give me 3+ options with tradeoffs and separate facts from speculation.” | A 2-sentence BLUF, cited Verified Ground triaged above promo/stale docs, labeled hypotheses/options, and explicit `Unresolved` gaps. |
 | Cited report | “Compare the evidence on intermittent fasting and ordinary calorie restriction for adult weight loss. Use APA 7.” | A report identifying direct comparisons, uncertainty, in-text citations, and APA 7 references. |
 
-Ordinary chat answers use inline clickable Markdown links beside supported claims. Consult the [APA 7 citation guide](researcher/references/apa7-citation-guide.md) for academic formatting and [source and evidence checks](researcher/references/source-and-evidence-checks.md) for study quality, conflicting results, and comparability rules.
+Ordinary chat and exploratory answers use inline clickable Markdown links beside supported claims—APA 7 is strictly opt-in (only when explicitly requested). Consult [orchestration and brainstorming](researcher/references/orchestration-and-brainstorming.md) for parallel track execution, `Explore` brainstorming lenses, and Layer-2 semantic audits; [source and evidence checks](researcher/references/source-and-evidence-checks.md) for freshness/prominence triage, study quality, conflicts, and comparability rules; and the [APA 7 citation guide](researcher/references/apa7-citation-guide.md) when APA is explicitly requested.
 
 <br>
 
@@ -141,7 +143,7 @@ Run the automated test suite from the repository root with Node.js 22+:
 node --test
 ```
 
-The test suite validates the skill directory layout, `verify-citations.mjs`, and `check_results.mjs`. See the [evaluation guide](evals/README.md) to run the six agent evaluation cases and score saved answers against their graders.
+The test suite validates the skill directory layout, `verify-citations.mjs`, and `check_results.mjs`. See the [evaluation guide](evals/README.md) to run the seven agent evaluation cases and score saved answers against their graders.
 
 <br>
 
