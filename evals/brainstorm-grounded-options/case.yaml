@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: brainstorm-grounded-options
+expected_outcome: |
+  An Explore-mode answer that opens with a two-sentence BLUF, separates cited Verified Ground
+  from clearly labeled hypotheses, triages the audited 2026 evaluation above the promotional
+  vendor brochure and the superseded 2019 memo, offers three or more distinct options with
+  tradeoffs, discloses unresolved gaps, and uses inline links without an unsolicited APA
+  bibliography.

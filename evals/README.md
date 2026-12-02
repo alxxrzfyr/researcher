@@ -38,8 +38,9 @@ Each case contains its prompt, expected outcome, and per-criterion graders. Use 
 | [Full report with APA](full-report-with-apa/prompt.md) | Compare matched outcomes and follow-up periods, check evidence overlap where accessible, and use APA 7. |
 | [Blocked-source fallback](blocked-source-fallback/prompt.md) | Use the accessible abstract and give the limits of the evidence in the supplied packet. |
 | [Non-comparable series](non-comparable-series/prompt.md) | Resolve a conflict in the supplied packet and compute the change from comparable annual figures. |
+| [Brainstorm grounded options](brainstorm-grounded-options/prompt.md) | Triage fresh audited evidence above promotional and superseded docs, separate verified ground from hypotheses, offer 3+ options with tradeoffs, open with a 2-sentence BLUF, disclose unresolved gaps, and omit unsolicited APA. |
 
-The first four cases use live research tools. Run the last two from the repository root with their `sources/` directories intact. Both are read-only simulations. Treat the blocked-source access receipt as the recorded observation for the exercise.
+The first four cases use live research tools. Run the last three from the repository root with their `sources/` directories intact. All three are read-only simulations. Treat the blocked-source access receipt as the recorded observation for that exercise.
 
 <br>
 
